@@ -14,14 +14,17 @@ def main():
     p.add_argument("--tokens", type=int, default=64)
     p.add_argument("--predict", type=int, default=16)
     p.add_argument("--repeats", type=int, default=3)
+    p.add_argument("--timeout", type=int, default=3600, help="loopback read timeout in seconds, including long prefill")
     a = p.parse_args()
+    if not 1 <= a.timeout <= 14400:
+        p.error("timeout must be between 1 and 14400 seconds")
     if not (4 <= a.tokens <= 32768 and 1 <= a.predict <= 1024 and a.repeats >= 1):
         p.error("invalid token budget, output length, or repeats")
     base = "http://127.0.0.1:%d" % a.port
     op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     def request(path, data=None):
         body = None if data is None else json.dumps(data).encode()
-        return op.open(urllib.request.Request(base + path, data=body, headers={"Content-Type":"application/json"}), timeout=900)
+        return op.open(urllib.request.Request(base + path, data=body, headers={"Content-Type":"application/json"}), timeout=a.timeout)
     with request("/health") as r:
         if json.load(r).get("status") != "ok":
             raise RuntimeError("server not ready")
@@ -68,6 +71,8 @@ def main():
                     stopped = True
         if not stopped or not timings or first is None:
             raise RuntimeError("server did not return a complete measurable response")
+        if timings.get("cache_n") != 0 or timings.get("prompt_n") != len(tokens) or timings.get("predicted_n") != a.predict:
+            raise RuntimeError("server token counts do not match the uncached fixed-length request")
         print(json.dumps({"run":i+1,"slot_ctx":nctx,"input_tokens":len(tokens),"seed":42,
             "temperature":0,"ttft_visible_s":round(first-started,4),"wall_s":round(time.perf_counter()-started,4),
             "output_sha256":hashlib.sha256(output).hexdigest(),"timings":timings}), flush=True)
