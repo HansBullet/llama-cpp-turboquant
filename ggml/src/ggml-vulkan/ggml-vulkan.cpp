@@ -18755,8 +18755,14 @@ static bool ggml_backend_vk_device_supports_op(ggml_backend_dev_t dev, const ggm
                 && op->src[1]->type == GGML_TYPE_F32;
         case GGML_OP_POOL_2D:
             return ggml_is_contiguous(op->src[0]) && op->src[0]->type == GGML_TYPE_F32;
-        case GGML_OP_TURBO_WHT:
-            return op->src[0]->type == GGML_TYPE_F32 && op->src[0]->ne[0] % 128 == 0;
+        case GGML_OP_TURBO_WHT: {
+            // The current shader implements only unscaled groups of 128.
+            // Match the existing op constructor/dispatch storage convention.
+            int group_size = 0;
+            memcpy(&group_size, op->op_params + sizeof(int), sizeof(group_size));
+            return op->src[0]->type == GGML_TYPE_F32 && op->src[0]->ne[0] % 128 == 0 &&
+                   op->src[1] == nullptr && group_size == 128;
+        }
         case GGML_OP_RWKV_WKV6:
         case GGML_OP_RWKV_WKV7:
             return true; // all inputs are contiguous, see ggml.c
