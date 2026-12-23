@@ -328,6 +328,11 @@ compile_count_guard acquire_compile_slot() {
     // wait until fewer than N compiles are in progress.
     // 16 is an arbitrary limit, the goal is to avoid "failed to create pipe" errors.
     uint32_t N = std::max(1u, std::min(16u, std::thread::hardware_concurrency()));
+    // Let the outer build scheduler enforce a machine-wide compiler-job budget.
+    const char * serial = std::getenv("GGML_VK_SERIAL_SHADER_VARIANTS");
+    if (serial && std::strcmp(serial, "1") == 0) {
+        N = 1;
+    }
     std::unique_lock<std::mutex> guard(compile_count_mutex);
     compile_count_cond.wait(guard, [N] { return compile_count < N; });
     compile_count++;
